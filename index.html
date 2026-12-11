@@ -96,7 +96,7 @@
   <div class="card" style="margin-top:16px"><div class="verdict" id="verdict"></div></div>
 
   <div class="card grid" style="margin-top:16px">
-    <div class="sec-title"><span class="dot"></span>核心标尺：租金回报率 vs 房贷利率</div>
+    <div class="sec-title"><span class="dot"></span>现金流指示灯：租金回报率 vs 房贷利率（非胜负判据）</div>
     <div id="yieldBox"></div>
   </div>
 
@@ -271,8 +271,8 @@ function run(){
     <div class="row"><span>组合终值(税前)</span><b class="num">${fmt(r.port)} 万</b></div>
     <div class="row"><span>累计投入</span><b class="num">${fmt(r.contrib)} 万</b></div>
     <div class="row"><span>投资收益</span><b class="num">${fmt(r.gains)} 万</b></div>
-    <div class="row"><span>投资所得税(${p.invTax}%)</span><b class="num">${fmt(r.invTaxAmt)} 万</b></div>
-    <div class="row"><span><b>租房净收益</b></span><b class="num" style="color:var(--rent)">${fmt(r.renterNet)} 万</b></div>`;
+    ${b==='net'?`<div class="row"><span>投资所得税(${p.invTax}%)</span><b class="num">${fmt(r.invTaxAmt)} 万</b></div>`:`<div class="row"><span>投资所得税</span><b class="num">— (毛资产口径不扣税)</b></div>`}
+    <div class="row"><span><b>租房${b==='net'?'净收益':'毛资产'}</b></span><b class="num" style="color:var(--rent)">${fmt(rmetric(r,b))} 万</b></div>`;
 
   const diff=rm-bm;
   const winner=diff>0?'租房（定投）净胜':'买房净胜';
@@ -286,7 +286,8 @@ function run(){
   const ok = ry>=rl;
   $('yieldBox').innerHTML=`<div class="row"><span>租金回报率 = 年租/房价</span><b class="num">${fmt(ry)}%</b></div>
     <div class="row"><span>房贷利率</span><b class="num">${fmt(rl)}%</b></div>
-    <div class="light ${ok?'green':'red'}">${ok?'租金回报率 ≥ 房贷利率：持有房产现金流为正，房价不涨也划算':'租金回报率 < 房贷利率：持有房产现金流为负，房价不涨即「养赔钱货」'}</div>`;
+    <div class="light ${ok?'green':'red'}">${ok?'租金回报率 ≥ 房贷利率：持有现金流为正（仅月现金流指示灯）':'租金回报率 < 房贷利率：持有现金流为负（仅月现金流指示灯）'}</div>
+    <div class="hint" style="margin-top:6px">胜负判定请看上方 g*；「房价不涨也划算」的真实门槛高于房贷利率（默认参数下租金回报率约 4.17% 时 g*=0）。</div>`;
 
   $('invLbl').textContent=p.invRet;
   const gs=[0,2,3,5,8];
@@ -315,7 +316,7 @@ function run(){
   sHtml+=`</tr>`;
   $('sensTbl').innerHTML=sHtml;
   const allg=[...gvals,...gvals2]; const gmax=Math.max(...allg,0.01);
-  let sbars=`<div style="font-size:12px;color:var(--sub);margin:6px 0 2px">投资年化 ↑ → g* ↓（租房越能打，买房需更高涨幅才赢）</div>`;
+  let sbars=`<div style="font-size:12px;color:var(--sub);margin:6px 0 2px">投资年化 ↑ → g* ↑（租房越能打，买房需更高涨幅才赢）</div>`;
   invRets.forEach((v,i)=>{sbars+=`<div class="bar-row"><span class="name">投 ${v}%</span><div class="bar-track"><div class="bar-fill" style="width:${Math.max(0,gvals[i])/gmax*100}%;background:var(--buy)">${fmt(gvals[i])}%</div></div></div>`;});
   $('sensBars').innerHTML=sbars;
 

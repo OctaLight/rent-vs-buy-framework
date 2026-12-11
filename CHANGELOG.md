@@ -2,6 +2,15 @@
 
 本仓库遵循 [Keep a Changelog](https://keepachangelog.com/) 约定，版本号遵循 [语义化版本 SemVer](https://semver.org/lang/zh-CN/)。
 
+## [1.0.3] - 2026-12-11
+
+### 修复
+- **租金回报率标尺与 g* 矛盾**：README 与前端原将"租金回报率 ≥ 房贷利率（3%）"表述为"房价不涨也划算"的判据，但实测租金 18 万（回报率恰好 3%）时 `g* = 1.85% > 0`，房价不涨买房仍输；真正的临界是租金回报率约 **4.17%**。现将此指标降级为"现金流指示灯（非胜负判据）"，胜负判定统一看 `g*`
+- **前端敏感性箭头写反**：`index.html` 敏感性说明原写"投资年化 ↑ → g* ↓"，实际方向为 ↑（1%→0.83%，10%→7.25%），且原括注描述的正是 g*↑、自相矛盾；已更正
+- **毛资产口径税额展示误导**：`gross` 口径判定使用税前组合终值、投资税不参与计算，但 CLI 报告与前端仍显示该税额，易误读为"已扣税"；现 gross 口径下显示为"—（毛资产口径不扣税）"
+
+---
+
 ## [1.0.2] - 2026-12-11
 
 ### 修复
@@ -65,6 +74,7 @@
 
 ---
 
-[1.0.2]: https://github.com/ZoranAop/rent-vs-buy-framework/releases/tag/v1.0.2
+[1.0.3]: https://github.com/OctaLight/rent-vs-buy-framework/releases/tag/v1.0.3
+[1.0.2]: https://github.com/OctaLight/rent-vs-buy-framework/releases/tag/v1.0.2
 [1.0.1]: https://github.com/ZoranAop/rent-vs-buy-framework/releases/tag/v1.0.1
 [1.0.0]: https://github.com/ZoranAop/rent-vs-buy-framework/releases/tag/v1.0.0

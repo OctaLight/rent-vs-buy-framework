@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "rent-vs-buy-framework"
-version = "1.0.2"
+version = "1.0.3"
 description = "参数化租房 vs 买房财务权衡分析框架"
 readme = "README.md"
 requires-python = ">=3.9"

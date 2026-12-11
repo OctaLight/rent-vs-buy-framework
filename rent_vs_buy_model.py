@@ -83,7 +83,10 @@ def report(p: Params, basis: str = "net") -> str:
     L.append(f"  买家{'净收益' if basis=='net' else '毛资产'}      : {bm:>10.1f} 万")
     L.append(f"  租金名义累计        : {r['rent_total']:>10.1f} 万")
     L.append(f"  组合终值(税前)      : {r['portfolio']:>10.1f} 万")
-    L.append(f"  投资所得税          : {r['invest_tax']:>10.1f} 万")
+    if basis == "net":
+        L.append(f"  投资所得税          : {r['invest_tax']:>10.1f} 万")
+    else:
+        L.append("  投资所得税          :        —   (毛资产口径不扣投资税)")
     L.append(f"  租房{'净收益' if basis=='net' else '毛资产'}      : {rm:>10.1f} 万")
     L.append(f"  租金回报率 / 房贷利率: {r['rent_yield']:>9.3f}% / {p.loan_rate:.3f}%")
     L.append(f"  盈亏平衡门槛 g*     : {g:>10.3f} %/年")

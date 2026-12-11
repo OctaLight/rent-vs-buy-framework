@@ -33,7 +33,12 @@ from __future__ import annotations
 from dataclasses import dataclass, asdict
 import math
 
-from model import simulate, break_even, metric_buyer, metric_renter, make_params
+from model import (simulate, break_even, metric_buyer, metric_renter,
+                   make_params, validate_params)
+
+# CLI integer fields must be parsed as int; parsing them as float makes
+# range() in the engine raise TypeError (e.g. --years 25 -> 300.0).
+INT_FIELDS = {"years"}
 
 
 @dataclass
@@ -83,6 +88,8 @@ def report(p: Params, basis: str = "net") -> str:
     L.append(f"  租金回报率 / 房贷利率: {r['rent_yield']:>9.3f}% / {p.loan_rate:.3f}%")
     L.append(f"  盈亏平衡门槛 g*     : {g:>10.3f} %/年")
     L.append(f"  结论                : {winner} 净胜 {abs(diff):.1f} 万")
+    if r["portfolio_negative"]:
+        L.append(f"  ⚠ 组合为负：租金高于月供，租房方需额外投入 {r['shortfall']:.1f} 万")
     L.append("=" * 56)
     return "\n".join(L)
 
@@ -95,7 +102,8 @@ def main():
     ap.add_argument("--config", help="JSON file with parameter overrides")
     ap.add_argument("--basis", choices=["net", "gross"], default="net")
     for f in asdict(Params()).keys():
-        ap.add_argument(f"--{f}", type=float, help=f"override {f}")
+        ap.add_argument(f"--{f}", type=int if f in INT_FIELDS else float,
+                        help=f"override {f}")
     args = ap.parse_args()
 
     p = Params()
@@ -108,6 +116,11 @@ def main():
         v = getattr(args, f)
         if v is not None:
             setattr(p, f, v)
+
+    try:
+        validate_params(p)
+    except ValueError as exc:
+        ap.error(str(exc))
 
     print(report(p, args.basis))
 

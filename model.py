@@ -4,7 +4,8 @@ All simulation, break-even, and metric helper logic lives here so both the
 CLI (rent_vs_buy_model.py) and the interactive page (index.html via the
 standalone JS port) can stay in sync.  Public API:
 
-    simulate(params, house_growth) -> dict
+    validate_params(params)          -> None (raises ValueError when invalid)
+    simulate(params, house_growth)   -> dict
     metric_buyer(result, basis)      -> float
     metric_renter(result, basis)     -> float
     break_even(params, basis="net")  -> float
@@ -12,6 +13,38 @@ standalone JS port) can stay in sync.  Public API:
 
 from __future__ import annotations
 import math
+
+
+# ---------------------------------------------------------------------------
+# Parameter validation
+# ---------------------------------------------------------------------------
+def validate_params(p):
+    """Raise ValueError when a parameter is outside its meaningful range.
+
+    Kept as one shared check so the Python API and the CLI fail loudly instead
+    of producing silent nonsense (e.g. a negative loan from down_pct > 100).
+    The JS port mirrors these bounds in getP().
+    """
+    def check(name, ok, rule):
+        if not ok:
+            raise ValueError(f"{name} {rule} (got {getattr(p, name)!r})")
+
+    check("price", p.price > 0, "must be > 0")
+    check("down_pct", 0.0 <= p.down_pct <= 100.0, "must be in [0, 100]")
+    try:
+        years_ok = float(p.years).is_integer() and int(p.years) >= 1
+    except (TypeError, ValueError):
+        years_ok = False
+    if not years_ok:
+        raise ValueError(f"years must be a positive integer (got {p.years!r})")
+    for name in ("loan_rate", "buy_cost_pct", "sell_cost_pct", "holding_cost",
+                 "rent0"):
+        check(name, getattr(p, name) >= 0, "must be >= 0")
+    for name in ("invest_tax", "property_tax"):
+        check(name, 0.0 <= getattr(p, name) <= 100.0, "must be in [0, 100]")
+    for name in ("rent_growth", "invest_return", "inflation", "print_speed",
+                 "house_growth"):
+        check(name, getattr(p, name) > -100.0, "must be > -100")
 
 
 # ---------------------------------------------------------------------------
@@ -48,6 +81,7 @@ def make_params(
         "house_growth": house_growth,
     }.items():
         setattr(p, k, v)
+    validate_params(p)
     return p
 
 
@@ -65,11 +99,16 @@ def simulate(p, house_g: float) -> dict:
     Returns
     -------
     dict with all intermediate and terminal metrics (see README §4 for field
-    meanings).
+    meanings).  ``cashflow_year`` is the actual year labelled as "year 15"
+    in the UI (min(15, years)); ``portfolio_negative`` / ``shortfall`` flag the
+    case where rent exceeds the monthly budget and the renter's portfolio
+    goes below zero.
     """
+    validate_params(p)
     D = p.price * p.down_pct / 100.0
     L = p.price - D
-    n = p.years * 12
+    n = int(round(p.years)) * 12
+    cf_year = min(15, int(round(p.years)))
     mr = p.loan_rate / 100.0 / 12.0
     M = L * mr * (1 + mr) ** n / ((1 + mr) ** n - 1) if mr > 0 else L / n
     mrg = (1 + p.rent_growth / 100.0) ** (1 / 12.0) - 1
@@ -108,9 +147,9 @@ def simulate(p, house_g: float) -> dict:
             renter_y1 = p.rent0 / 12.0
         if t == min(180, n):
             buyer_y15 = M + hm + ptm
-            renter_y15 = p.rent0 / 12.0 * (1 + p.rent_growth / 100.0) ** 15
+            renter_y15 = p.rent0 / 12.0 * (1 + p.rent_growth / 100.0) ** cf_year
 
-    house_val = p.price * (1 + house_g / 100.0) ** p.years
+    house_val = p.price * (1 + house_g / 100.0) ** int(round(p.years))
     sell_cost = house_val * p.sell_cost_pct / 100.0
     buyer_gross = house_val
     buyer_net = house_val - buy_cost - hold_tot - prop_tot - sell_cost
@@ -145,6 +184,9 @@ def simulate(p, house_g: float) -> dict:
         "renter_y1": renter_y1,
         "buyer_y15": buyer_y15,
         "renter_y15": renter_y15,
+        "cashflow_year": cf_year,
+        "portfolio_negative": port < 0,
+        "shortfall": max(0.0, -port),
     }
 
 
@@ -160,20 +202,38 @@ def metric_renter(r: dict, basis: str) -> float:
 
 
 # ---------------------------------------------------------------------------
-# Break-even (bisection)
+# Break-even (bisection with dynamic bracket expansion)
 # ---------------------------------------------------------------------------
 def break_even(p, basis: str = "net") -> float:
-    """Annual house appreciation g* (percent) where buyer == renter wealth."""
+    """Annual house appreciation g* (percent) where buyer == renter wealth.
+
+    The bracket is expanded outward until it actually straddles the root, so
+    g* is never silently clipped at a hard-coded bound (e.g. high investment
+    returns legitimately push g* well above 30%).
+    """
     s0 = simulate(p, 0.0)
     target = s0["renter_net"] if basis == "net" else s0["portfolio"]
-    lo, hi = -0.10, 0.30
+
+    def buyer_at(g_pct: float) -> float:
+        if basis == "net":
+            return simulate(p, g_pct)["buyer_net"]
+        return p.price * (1 + g_pct / 100.0) ** int(round(p.years))
+
+    lo, hi = -0.10, 0.30  # fractions
+    guard = 0
+    while buyer_at(hi * 100.0) <= target and guard < 20:
+        lo, hi = hi, hi * 2.0
+        guard += 1
+    guard = 0
+    # Expand downward (more negative). Keep g > -95% so (1+g) stays positive.
+    while buyer_at(lo * 100.0) >= target and guard < 20 and abs(lo * 2.0) < 0.95:
+        hi, lo = lo, lo * 2.0
+        guard += 1
+    lo = max(lo, -0.95)
+
     for _ in range(100):
         mid = (lo + hi) / 2.0
-        if basis == "net":
-            bv = simulate(p, mid * 100.0)["buyer_net"]
-        else:
-            bv = p.price * (1 + mid) ** p.years
-        if bv > target:
+        if buyer_at(mid * 100.0) > target:
             hi = mid
         else:
             lo = mid

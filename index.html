@@ -175,7 +175,13 @@ function getP(){
   if(p.down<0||p.down>100){p.down=Math.min(100,Math.max(0,p.down));w.push('首付比例已限制在 0–100%');}
   if(p.X<=0||p.X>60){p.X=Math.min(60,Math.max(1,p.X));w.push('贷款年限已限制在 1–60 年');}
   if(p.P<=0)w.push('房屋总价需为正');
-  if(p.X>60){p.X=60;w.push('年限上限 60 年');}
+  if(p.rLoan<0)w.push('房贷利率需 ≥ 0');
+  if(p.rent0<0)w.push('租金需 ≥ 0');
+  if(p.invTax<0||p.invTax>100)w.push('投资税率应在 0–100%');
+  if(p.propTax<0||p.propTax>100)w.push('房产税率应在 0–100%');
+  if(p.buyCostPct<0||p.sellCostPct<0||p.holdCost<0)w.push('成本项需 ≥ 0');
+  [['rentG',p.rentG],['invRet',p.invRet],['infl',p.infl],['printSpeed',p.printSpeed],['houseG',p.houseG]]
+    .forEach(([k,v])=>{if(v<=-100)w.push(k+' 需 > −100%');});
   $('warn').textContent = w.join('；');
   return p;
 }
@@ -183,6 +189,7 @@ function basis(){return document.querySelector('input[name=basis]:checked').valu
 
 function simulate(p, houseG){
   const D=p.P*p.down/100, L=p.P-D, n=Math.round(p.X*12), mr=p.rLoan/100/12;
+  const cfYear=Math.min(15,Math.round(p.X));
   let M = mr===0? L/n : L*mr*Math.pow(1+mr,n)/(Math.pow(1+mr,n)-1);
   const mrg=Math.pow(1+p.rentG/100,1/12)-1, mir=p.invRet/100/12;
   const pmt=p.printSpeed/100, inf=p.infl/100;
@@ -204,9 +211,9 @@ function simulate(p, houseG){
     port = port*(1+mir)+(M-rentMonth);
     rentMonth*=(1+mrg);
     if(t===12){buyerY1=M+hm+ptm; renterY1=p.rent0/12;}
-    if(t===Math.min(180,n)){buyerY15=M+hm+ptm; renterY15=p.rent0/12*Math.pow(1+p.rentG/100,15);}
+    if(t===Math.min(180,n)){buyerY15=M+hm+ptm; renterY15=p.rent0/12*Math.pow(1+p.rentG/100,cfYear);}
   }
-  const houseVal=p.P*Math.pow(1+houseG/100,p.X);
+  const houseVal=p.P*Math.pow(1+houseG/100,Math.round(p.X));
   const sellCost=houseVal*p.sellCostPct/100;
   const buyerGross=houseVal;
   const buyerNet=houseVal - buyCost - holdTot - propTot - sellCost;
@@ -215,17 +222,22 @@ function simulate(p, houseG){
   const renterNet=port-invTaxAmt;
   return {D,L,M,totalBuyNom,totalRent,buyerRealOut,renterRealOut,holdTot,propTot,
     buyCost,sellCost,houseVal,buyerGross,buyerNet,port,contrib,gains,invTaxAmt,renterNet,
-    rentYield:p.rent0/p.P*100,buyerY1,renterY1,buyerY15,renterY15};
+    rentYield:p.rent0/p.P*100,buyerY1,renterY1,buyerY15,renterY15,
+    cfYear,portfolioNegative:port<0,shortfall:Math.max(0,-port)};
 }
 
 function breakeven(p, b){
   const rt=simulate(p,0).renterNet;
   const target = b==='net'? rt : simulate(p,0).port;
-  let lo=-0.1, hi=0.3;
+  const buyerAt = g => b==='net'? simulate(p,g).buyerNet : p.P*Math.pow(1+g/100,Math.round(p.X));
+  let lo=-0.1, hi=0.3, guard=0;
+  while(buyerAt(hi*100)<=target && guard<20){ lo=hi; hi=hi*2; guard++; }
+  guard=0;
+  while(buyerAt(lo*100)>=target && guard<20 && Math.abs(lo*2)<0.95){ hi=lo; lo=lo*2; guard++; }
+  lo=Math.max(lo,-0.95);
   for(let i=0;i<100;i++){
     const mid=(lo+hi)/2;
-    const bv = b==='net'? simulate(p,mid*100).buyerNet : p.P*Math.pow(1+mid,p.X);
-    if(bv>target) hi=mid; else lo=mid;
+    if(buyerAt(mid*100)>target) hi=mid; else lo=mid;
   }
   return (lo+hi)/2*100;
 }
@@ -309,7 +321,11 @@ function run(){
 
   $('cfTbl').innerHTML=`<tr><th>时点</th><th>买房月流出(万)</th><th>租房月流出(万)</th><th>买房多支出</th></tr>
     <tr><td>第 1 年</td><td class="num">${fmt(r.buyerY1)}</td><td class="num">${fmt(r.renterY1)}</td><td class="num">${fmt(r.buyerY1-r.renterY1)}</td></tr>
-    <tr><td>第 15 年</td><td class="num">${fmt(r.buyerY15)}</td><td class="num">${fmt(r.renterY15)}</td><td class="num">${fmt(r.buyerY15-r.renterY15)}</td></tr>`;
+    <tr><td>第 ${r.cfYear} 年</td><td class="num">${fmt(r.buyerY15)}</td><td class="num">${fmt(r.renterY15)}</td><td class="num">${fmt(r.buyerY15-r.renterY15)}</td></tr>`;
+  if(r.portfolioNegative){
+    const w=$('warn').textContent;
+    $('warn').textContent=(w?w+'；':'')+`组合为负：租金高于月供，租房方需额外投入 ${fmt(r.shortfall)} 万`;
+  }
 
   const realBuy=r.buyerRealOut;
   const lev=r.totalBuyNom - realBuy;

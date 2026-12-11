@@ -1,0 +1,9 @@
+[
+  {"name": "default", "params": {}},
+  {"name": "high_return_40", "params": {"invest_return": 40.0}},
+  {"name": "high_return_35_gross", "params": {"invest_return": 35.0}, "basis": "gross"},
+  {"name": "short_horizon_10y", "params": {"years": 10, "house_growth": 2.0}},
+  {"name": "rent_growth_tax", "params": {"rent_growth": 3.0, "property_tax": 1.0}},
+  {"name": "zero_loan_rate", "params": {"loan_rate": 0.0}},
+  {"name": "low_return_negative_portfolio", "params": {"invest_return": 0.1, "rent0": 100.0}}
+]
